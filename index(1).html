@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WorkNest — Work From Home Portal</title>
+<style>
+:root{--blue:#2563eb;--dark:#0f172a;--muted:#64748b;--bg:#f5f7fb;--card:#fff;--line:#e5e7eb;--green:#16a34a;--red:#dc2626}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:#172033}
+button,input,textarea{font:inherit}button{cursor:pointer;border:0}.hidden{display:none!important}
+.nav{height:70px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5%;position:sticky;top:0;z-index:5}
+.brand{font-size:23px;font-weight:900;color:var(--dark)}.brand span{color:var(--blue)}
+.nav-right{display:flex;align-items:center;gap:12px}.pill{padding:8px 12px;border-radius:20px;background:#eff6ff;color:var(--blue);font-size:13px;font-weight:700}
+.wrap{max-width:1180px;margin:30px auto;padding:0 20px}.hero{background:linear-gradient(135deg,#172554,#2563eb);color:#fff;border-radius:22px;padding:42px;margin-bottom:24px;box-shadow:0 15px 40px #1d4ed820}
+.hero h1{font-size:38px;margin:0 0 10px}.hero p{margin:0;opacity:.85}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 8px 25px #0f172a0a}
+.stat b{font-size:28px;display:block}.stat span{color:var(--muted);font-size:13px}
+.btn{padding:11px 16px;border-radius:10px;font-weight:800}.primary{background:var(--blue);color:#fff}.light{background:#eef2f7;color:#334155}.danger{background:#fee2e2;color:#991b1b}.success{background:#dcfce7;color:#166534}
+.form{max-width:440px;margin:55px auto}.form h2{margin-top:0}.field{margin:14px 0}.field label{display:block;font-size:13px;font-weight:800;margin-bottom:7px}.field input,.field textarea,.field select{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;outline:none}.field input:focus,.field textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px #dbeafe}
+.tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}.tab{padding:10px 14px;border-radius:10px;background:#e9eef7;font-weight:800}.tab.active{background:var(--blue);color:#fff}
+.table-wrap{overflow:auto}.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:13px;border-bottom:1px solid var(--line);font-size:14px}.table th{color:var(--muted);font-size:12px;text-transform:uppercase}
+.task-img{width:100%;height:300px;border-radius:14px;background:#f1f5f9;border:2px dashed #cbd5e1;display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--muted);text-align:center}.task-img img{width:100%;height:100%;object-fit:contain}
+.task-title{font-size:24px;margin:0 0 5px}.timer{font-size:20px;font-weight:900;color:var(--blue);background:#eff6ff;padding:10px 14px;border-radius:12px}.task-head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:20px}
+textarea.typing{min-height:210px;font-size:17px;line-height:1.6}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.metric{background:#f8fafc;padding:14px;border-radius:10px}.metric b{display:block;font-size:20px}.metric span{font-size:12px;color:var(--muted)}
+.note{padding:12px;border-radius:10px;background:#fff7ed;color:#9a3412;margin:15px 0;font-size:13px}
+.toast{position:fixed;right:20px;bottom:20px;background:#111827;color:#fff;padding:13px 17px;border-radius:12px;display:none;z-index:20}
+.login-switch{text-align:center;margin-top:18px;color:var(--muted);font-size:13px}.link{color:var(--blue);font-weight:800;cursor:pointer}
+.empty{text-align:center;color:var(--muted);padding:35px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.hero h1{font-size:30px}.task-head{align-items:flex-start;flex-direction:column}.nav{padding:0 4%}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+
+<script>
+const AKEY="worknest_data_v1";
+let db=JSON.parse(localStorage.getItem(AKEY)||'null')||{
+ users:[{id:"u1",name:"Demo User",username:"demo",password:"1234",active:true}],
+ tasks:[{id:"t1",title:"Typing Task #001",text:"Work from home typing task. Please type this sample text accurately and submit your work.",image:"",assignedTo:"u1",status:"Assigned",submittedText:"",submittedAt:""}],
+ results:[]
+};
+function save(){localStorage.setItem(AKEY,JSON.stringify(db))}
+let session=null,timer=null,seconds=600;
+
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2200)}
+function nav(role){return `<div class="nav"><div class="brand">WorkNest<span>.Work</span></div><div class="nav-right"><span class="pill">${role==="admin"?"Administrator":"User Portal"}</span><button class="btn light" onclick="logout()">Logout</button></div></div>`}
+function login(){
+document.getElementById("app").innerHTML=`<div class="wrap"><div class="card form">
+<h2>Welcome to WorkNest</h2><p style="color:var(--muted)">Sign in to your work-from-home account.</p>
+<div class="field"><label>Username</label><input id="loginUser" placeholder="Enter username"></div>
+<div class="field"><label>Password</label><input id="loginPass" type="password" placeholder="Enter password"></div>
+<button class="btn primary" style="width:100%" onclick="doLogin()">Login</button>
+<div class="note"><b>Demo Admin:</b> admin / admin123<br><b>Demo User:</b> demo / 1234</div>
+</div></div>`;
+}
+function doLogin(){
+let u=document.getElementById("loginUser").value.trim(),p=document.getElementById("loginPass").value;
+if(u==="admin"&&p==="admin123"){session={role:"admin"};admin();return}
+let x=db.users.find(a=>a.username===u&&a.password===p&&a.active);
+if(x){session={role:"user",id:x.id};user();return}toast("Invalid login details");
+}
+function logout(){session=null;clearInterval(timer);login()}
+function admin(){
+document.getElementById("app").innerHTML=nav("admin")+`<main class="wrap">
+<div class="hero"><h1>Admin Dashboard</h1><p>Create users, assign typing tasks, manage submissions and monitor your work-from-home portal.</p></div>
+<div class="grid" style="margin-bottom:22px">
+<div class="card stat"><b>${db.users.length}</b><span>Total Users</span></div>
+<div class="card stat"><b>${db.tasks.length}</b><span>Total Tasks</span></div>
+<div class="card stat"><b>${db.results.length}</b><span>Submissions</span></div>
+</div>
+<div class="tabs"><button class="tab active" onclick="adminTab('users',this)">Users</button><button class="tab" onclick="adminTab('tasks',this)">Tasks</button><button class="tab" onclick="adminTab('results',this)">Submissions</button></div>
+<div id="adminPanel"></div></main>`;
+adminTab("users",document.querySelector(".tab"));
+}
+function adminTab(type,btn){
+document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");
+let p=document.getElementById("adminPanel");
+if(type==="users"){p.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><h2>Manage Users</h2><p style="color:var(--muted)">Create login accounts for workers.</p></div><button class="btn primary" onclick="newUser()">+ Create User</button></div>
+<div class="table-wrap"><table class="table"><tr><th>Name</th><th>Username</th><th>Status</th><th>Action</th></tr>${db.users.map(u=>`<tr><td>${u.name}</td><td>${u.username}</td><td>${u.active?'<span class="success btn">Active</span>':'<span class="danger btn">Inactive</span>'}</td><td><button class="btn light" onclick="toggleUser('${u.id}')">${u.active?'Disable':'Enable'}</button></td></tr>`).join("")}</table></div></div>`}
+if(type==="tasks"){p.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><h2>Typing Tasks</h2><p style="color:var(--muted)">Assign a task and optional image to a user.</p></div><button class="btn primary" onclick="newTask()">+ Create Task</button></div>
+<div class="table-wrap"><table class="table"><tr><th>Task</th><th>User</th><th>Status</th><th>Action</th></tr>${db.tasks.map(t=>{let u=db.users.find(x=>x.id===t.assignedTo);return `<tr><td>${t.title}</td><td>${u?.name||"-"}</td><td>${t.status}</td><td><button class="btn light" onclick="deleteTask('${t.id}')">Delete</button></td></tr>`}).join("")}</table></div></div>`}
+if(type==="results"){p.innerHTML=`<div class="card"><h2>Submitted Work</h2><div class="table-wrap"><table class="table"><tr><th>User</th><th>Task</th><th>Characters</th><th>Submitted</th></tr>${db.results.length?db.results.map(r=>`<tr><td>${r.user}</td><td>${r.task}</td><td>${r.text.length}</td><td>${r.at}</td></tr>`).join(""):`<tr><td colspan="4" class="empty">No submissions yet.</td></tr>`}</table></div></div>`}
+}
+function newUser(){
+let name=prompt("User full name:");if(!name)return;let username=prompt("Username:");if(!username)return;let password=prompt("Password:");if(!password)return;
+if(db.users.some(u=>u.username===username)){toast("Username already exists");return}
+db.users.push({id:"u"+Date.now(),name,username,password,active:true});save();admin();toast("User created successfully");
+}
+function toggleUser(id){let u=db.users.find(x=>x.id===id);u.active=!u.active;save();admin()}
+function newTask(){
+let title=prompt("Task title:","Typing Task");if(!title)return;
+let userList=db.users.map((u,i)=>`${i+1}. ${u.name} (${u.username})`).join("\n");let n=prompt("Assign to user number:\n"+userList);let u=db.users[Number(n)-1];if(!u)return toast("Invalid user");
+let text=prompt("Text that user should type:","Work from home typing task.");if(!text)return;
+let image=prompt("Optional image URL (leave blank for placeholder):","");
+db.tasks.push({id:"t"+Date.now(),title,text,image:image||"",assignedTo:u.id,status:"Assigned",submittedText:"",submittedAt:""});save();admin();toast("Task assigned");
+}
+function deleteTask(id){db.tasks=db.tasks.filter(t=>t.id!==id);save();admin();toast("Task deleted")}
+function user(){
+let u=db.users.find(x=>x.id===session.id),tasks=db.tasks.filter(t=>t.assignedTo===session.id);
+document.getElementById("app").innerHTML=nav("user")+`<main class="wrap"><div class="hero"><h1>Hello, ${u.name} 👋</h1><p>Complete your assigned typing work and submit it for review.</p></div>
+<div class="grid" style="margin-bottom:22px"><div class="card stat"><b>${tasks.length}</b><span>Assigned Tasks</span></div><div class="card stat"><b>${tasks.filter(t=>t.status==="Submitted").length}</b><span>Completed</span></div><div class="card stat"><b>${db.results.filter(r=>r.userId===session.id).length}</b><span>Your Submissions</span></div></div>
+${tasks.length?tasks.map(t=>taskCard(t)).join(""):`<div class="card empty">No task assigned yet.</div>`}</main>`;
+}
+function taskCard(t){
+return `<div class="card" style="margin-bottom:20px"><div class="task-head"><div><h2 class="task-title">${t.title}</h2><div style="color:var(--muted);font-size:13px">Status: ${t.status}</div></div><div class="timer" id="timer-${t.id}">10:00</div></div>
+<div class="task-img">${t.image?`<img src="${t.image}" onerror="this.style.display='none';this.parentElement.innerHTML='Image could not be loaded';">`:`📷<br>Task image will appear here`}</div>
+<div class="note"><b>Instruction:</b> Type the text shown below as accurately as possible, then submit your work.</div>
+<div style="background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:15px;line-height:1.7">${t.text}</div>
+<div class="field"><label>Your Typing</label><textarea class="typing" id="input-${t.id}" placeholder="Type the task here..."></textarea></div>
+<div class="metrics"><div class="metric"><b id="chars-${t.id}">0</b><span>Characters</span></div><div class="metric"><b id="words-${t.id}">0</b><span>Words</span></div><div class="metric"><b id="acc-${t.id}">—</b><span>Accuracy</span></div></div>
+<div style="margin-top:15px"><button class="btn primary" onclick="submitTask('${t.id}')">Submit Task</button></div></div>`;
+}
+function startTimers(){clearInterval(timer);let remaining={};db.tasks.filter(t=>t.assignedTo===session.id).forEach(t=>remaining[t.id]=600);timer=setInterval(()=>{Object.keys(remaining).forEach(id=>{if(remaining[id]>0)remaining[id]--;let s=remaining[id],e=document.getElementById("timer-"+id);if(e)e.textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")})},1000)}
+function bindTyping(){db.tasks.filter(t=>t.assignedTo===session.id).forEach(t=>{let e=document.getElementById("input-"+t.id);if(!e)return;e.addEventListener("input",()=>{let v=e.value.trim();document.getElementById("chars-"+t.id).textContent=e.value.length;document.getElementById("words-"+t.id).textContent=v?v.split(/\s+/).length:0})})}
+function submitTask(id){
+let t=db.tasks.find(x=>x.id===id),e=document.getElementById("input-"+id),v=e.value.trim();if(!v)return toast("Please type the task first.");
+let target=t.text.trim(), correct=0;for(let i=0;i<Math.min(v.length,target.length);i++)if(v[i]===target[i])correct++;
+let acc=Math.round(correct/Math.max(target.length,v.length)*100);document.getElementById("acc-"+id).textContent=acc+"%";
+t.status="Submitted";t.submittedText=v;t.submittedAt=new Date().toLocaleString();
+db.results.push({userId:session.id,user:db.users.find(x=>x.id===session.id).name,task:t.title,text:v,at:t.submittedAt});
+save();toast("Task submitted successfully");setTimeout(user,500);
+}
+login();
+</script>
+</body>
+</html>
